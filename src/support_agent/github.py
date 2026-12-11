@@ -185,3 +185,22 @@ class GitHubRepo:
             "body": (issue.get("body") or "")[:4000],
             "comments": [{"author": c["user"]["login"], "body": c["body"][:1500]} for c in comments],
         }
+
+    def open_draft_pr(self, branch: str, title: str, body: str, files: dict[str, str], message: str) -> dict[str, Any]:
+        if not branch.startswith("support-agent/"):
+            raise GitHubError("The agent only pushes to support-agent/ branches")
+        base = self.default_branch
+        head = self.get(f"{self.base}/git/ref/heads/{base}")["object"]["sha"]
+        base_tree = self.get(f"{self.base}/git/commits/{head}")["tree"]["sha"]
+        tree = [{"path": path, "mode": "100644", "type": "blob", "content": content} for path, content in files.items()]
+        new_tree = self.request("POST", f"{self.base}/git/trees", json={"base_tree": base_tree, "tree": tree})["sha"]
+        commit = self.request(
+            "POST", f"{self.base}/git/commits", json={"message": message, "tree": new_tree, "parents": [head]}
+        )["sha"]
+        self.request("POST", f"{self.base}/git/refs", json={"ref": f"refs/heads/{branch}", "sha": commit})
+        pr = self.request(
+            "POST",
+            f"{self.base}/pulls",
+            json={"title": title, "head": branch, "base": base, "body": body, "draft": True},
+        )
+        return {"number": pr["number"], "url": pr["html_url"], "branch": branch}

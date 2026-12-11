@@ -25,7 +25,7 @@ GITHUB_REPO=your-name/your-app
 
 4. Copy the token into `GITHUB_TOKEN` in `.env`.
 
-Opening draft pull requests needs more (Contents and Pull requests: *Read and write*). That comes with the pull request module; start read-only.
+To let it open draft pull requests, change **Contents** and **Pull requests** to *Read and write*. Leave out **Workflows**: without it the token cannot change `.github/workflows`, so a generated change can never alter CI. (The agent also refuses those paths itself.) Without write access everything else still works, and the PR buttons answer with GitHub's permission error.
 
 ## Try the tools without Slack
 
@@ -51,4 +51,10 @@ uv run support-agent tool search_issues query="checkout 500"
 | `recent_commits`, `get_commit` | Commit history, optionally per path, and diffs |
 | `search_issues`, `get_issue` | Issues and pull requests with comments |
 
-Every tool is read-only. None of them can push, comment or change settings.
+Every investigation tool is read-only. Only the **Open draft PR** buttons write, and they follow these rules:
+
+- One new branch under `support-agent/` and one commit, based on the head of the default branch. Nothing is ever pushed to an existing branch.
+- The pull request is always a **draft**. The agent never merges, approves or marks one ready.
+- At most 5 files, never under `.github/` or `.git/`, and no `..` in paths.
+- Each edit is a find-and-replace whose "find" text must appear exactly once in the current file. If the model copies the code wrong, it gets the error back once to correct it, and otherwise the PR is not opened.
+- The PR body says it was written by an AI model, and carries the report, the evidence links and the original question.

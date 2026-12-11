@@ -32,6 +32,19 @@ uv run support-agent run
 - Asks what is wrong when it is mentioned with no description.
 - Has read-only tools for one GitHub repository: list and read files, regex code search over a shallow clone, recent commits and diffs, issues and pull requests. Try them with `uv run support-agent tool`.
 - Investigates with an LLM in a tool-calling loop and replaces its "Looking into it" message with a report: confidence, summary, root cause, evidence linked to the exact lines, a suggested fix and a workaround. Try it with `uv run support-agent ask "..."`.
+- Opens a **draft** pull request with the fix or the workaround when someone clicks the button under the report: one commit on a new `support-agent/` branch, for a person to review. It never merges.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    U[Slack thread] -- "@support-agent ..." --> S[Socket Mode app]
+    S --> I[Investigator: LLM tool loop]
+    I -- read-only tools --> G[(GitHub repo:<br/>code, commits, issues)]
+    I -- report + buttons --> U
+    U -- "Open draft fix PR" --> P[PR author: LLM writes the edits]
+    P -- "branch + commit + draft PR" --> G
+```
 
 ## Development
 

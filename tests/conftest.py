@@ -9,6 +9,7 @@ class FakeSlackClient:
     posts: list[dict[str, Any]] = field(default_factory=list)
     updates: list[dict[str, Any]] = field(default_factory=list)
     reactions: list[str] = field(default_factory=list)
+    ephemerals: list[dict[str, Any]] = field(default_factory=list)
 
     def chat_postMessage(self, **kwargs):
         self.posts.append(kwargs)
@@ -16,6 +17,10 @@ class FakeSlackClient:
 
     def chat_update(self, **kwargs):
         self.updates.append(kwargs)
+        return {"ok": True}
+
+    def chat_postEphemeral(self, **kwargs):
+        self.ephemerals.append(kwargs)
         return {"ok": True}
 
     def reactions_add(self, **kwargs):

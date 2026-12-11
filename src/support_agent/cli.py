@@ -24,7 +24,8 @@ def investigator():
     from .llm import provider_from_env
 
     repo, box = repo_and_toolbox()
-    return repo, Investigator(provider_from_env(), box, str(repo.repo))
+    provider = provider_from_env()
+    return repo, box, provider, Investigator(provider, box, str(repo.repo))
 
 
 def run(_: argparse.Namespace) -> int:
@@ -54,7 +55,7 @@ def tool(args: argparse.Namespace) -> int:
 
 
 def ask(args: argparse.Namespace) -> int:
-    _, agent = investigator()
+    agent = investigator()[3]
     report = agent.investigate(" ".join(args.question))
     print(json.dumps(report.to_dict(), indent=2))
     return 0

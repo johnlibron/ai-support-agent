@@ -1,0 +1,132 @@
+import logging
+import re
+from dataclasses import dataclass
+
+from .github import GitHubError, GitHubRepo
+from .llm import Provider, ToolExecutor
+from .report import Report, last_json_object
+
+log = logging.getLogger(__name__)
+
+MAX_FILES = 5
+BLOCKED_PREFIXES = (".github/", ".git/")
+KINDS = {"fix": "Fix", "workaround": "Workaround"}
+
+AUTHOR_PROMPT = """You write a small, reviewable pull request for {repo} from an investigation report.
+Kind: {kind}. {kind_rule}
+
+Read the files you will change first, so every "find" is copied exactly from the current code,
+including indentation. Change as little as possible. Do not touch CI configuration or secrets.
+
+Answer with only a JSON object in a ```json block:
+{{
+  "title": "short imperative title",
+  "body": "what changes and why, and how a reviewer can check it",
+  "edits": [
+    {{"path": "app/x.py", "find": "exact current text, unique in the file", "replace": "new text"}},
+    {{"path": "scripts/new_file.py", "create": "full content of a new file"}}
+  ]
+}}"""
+
+KIND_RULES = {
+    "fix": "Remove the root cause in the code, and add or update a test when the repository has tests.",
+    "workaround": "Unblock users without fixing the root cause: a guard, a config or feature-flag change, "
+    "or a one-off script that does nothing unless run with --apply. Keep it easy to revert.",
+}
+
+
+class ChangeError(RuntimeError):
+    pass
+
+
+@dataclass
+class Change:
+    title: str
+    body: str
+    files: dict[str, str]
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "change"
+
+
+def build_change(repo: GitHubRepo, text: str) -> Change:
+    data = last_json_object(text)
+    if not data or not isinstance(data.get("edits"), list) or not data["edits"]:
+        raise ChangeError("The model did not return any edits.")
+    files: dict[str, str] = {}
+    for edit in data["edits"]:
+        path = str(edit.get("path", "")).strip().lstrip("/")
+        if not path or ".." in path.split("/") or path.startswith(BLOCKED_PREFIXES):
+            raise ChangeError(f"Refusing to edit {path!r}.")
+        if "create" in edit:
+            files[path] = str(edit["create"])
+            continue
+        find, replace = edit.get("find"), edit.get("replace")
+        if not isinstance(find, str) or not isinstance(replace, str) or not find:
+            raise ChangeError(f"Edit for {path} needs find and replace text.")
+        if path not in files:
+            try:
+                files[path] = repo.file_text(path)[0]
+            except GitHubError as exc:
+                raise ChangeError(f"Cannot read {path}: {exc}") from exc
+        count = files[path].count(find)
+        if count != 1:
+            raise ChangeError(f"The text to replace in {path} appears {count} times; it must appear exactly once.")
+        files[path] = files[path].replace(find, replace)
+    if len(files) > MAX_FILES:
+        raise ChangeError(f"The change touches {len(files)} files; the limit is {MAX_FILES}.")
+    title = str(data.get("title", "")).strip() or "Support agent change"
+    return Change(title[:100], str(data.get("body", "")).strip(), files)
+
+
+def pr_body(change: Change, report: Report, kind: str, link) -> str:
+    evidence = "\n".join(
+        f"- [`{e.path}{f':{e.line}' if e.line else ''}`]({link(e.path, e.line)}) {e.note}".rstrip()
+        for e in report.evidence
+    )
+    return "\n\n".join(
+        part
+        for part in [
+            f"> Draft opened by support-agent from a Slack report. "
+            f"A {kind} written by an AI model: review before merging.",
+            change.body,
+            "## Reported problem\n" + report.question,
+            f"## Investigation ({report.confidence} confidence)\n{report.summary}\n\n"
+            f"**Root cause:** {report.root_cause}",
+            "## Evidence\n" + evidence if evidence else "",
+        ]
+        if part
+    )
+
+
+class PullRequestAuthor:
+    def __init__(self, provider: Provider, tools: ToolExecutor, repo: GitHubRepo, max_steps: int = 10):
+        self.provider = provider
+        self.tools = tools
+        self.repo = repo
+        self.max_steps = max_steps
+
+    def write(self, report: Report, kind: str) -> Change:
+        plan = getattr(report, kind)
+        if kind not in KINDS or plan is None:
+            raise ChangeError(f"The report has no {kind} plan.")
+        system = AUTHOR_PROMPT.format(repo=self.repo.repo, kind=kind, kind_rule=KIND_RULES[kind])
+        prompt = (
+            f"Problem: {report.question}\nRoot cause: {report.root_cause}\n"
+            f"{KINDS[kind]} plan: {plan.summary}\nFiles named in the plan: {', '.join(plan.files) or 'none'}"
+        )
+        run = self.provider.run(system, prompt, self.tools, self.max_steps)
+        try:
+            return build_change(self.repo, run.text)
+        except ChangeError as first:
+            log.info("Retrying %s after: %s", kind, first)
+            retry = f"{prompt}\n\nYour previous answer could not be applied: {first} Read the file again and fix it."
+            return build_change(self.repo, self.provider.run(system, retry, self.tools, self.max_steps).text)
+
+    def open(self, report: Report, kind: str, report_id: str) -> dict:
+        change = self.write(report, kind)
+        branch = f"support-agent/{kind}-{slug(change.title)}-{report_id[:6]}"
+        title = f"{KINDS[kind]}: {change.title}"
+        body = pr_body(change, report, kind, self.repo.blob_url)
+        return self.repo.open_draft_pr(branch, title, body, change.files, title)
