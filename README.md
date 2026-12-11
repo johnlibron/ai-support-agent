@@ -48,6 +48,8 @@ flowchart LR
 
 ## Development
 
+CI runs lint and tests on Python 3.11 to 3.13 for every pull request.
+
 ```bash
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
