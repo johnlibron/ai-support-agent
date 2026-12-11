@@ -14,17 +14,21 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-cp .env.example .env           # add your Slack tokens: see docs/slack-app-setup.md
+cp .env.example .env           # add your Slack and GitHub tokens
 uv run support-agent run
 ```
 
-[`docs/slack-app-setup.md`](docs/slack-app-setup.md) walks through creating the Slack app from [`manifest.yml`](manifest.yml) in a free workspace.
+| Guide | Covers |
+|---|---|
+| [`docs/slack-app-setup.md`](docs/slack-app-setup.md) | Creating the Slack app from [`manifest.yml`](manifest.yml) in a free workspace |
+| [`docs/github-setup.md`](docs/github-setup.md) | Choosing the repository, a least-privilege token, and trying the tools from the terminal |
 
 ## What it does so far
 
 - Connects over Socket Mode, so there is no public URL to host.
 - Answers `@support-agent` mentions in a thread, with 👀 while working and ✅ when done.
 - Asks what is wrong when it is mentioned with no description.
+- Has read-only tools for one GitHub repository: list and read files, regex code search over a shallow clone, recent commits and diffs, issues and pull requests. Try them with `uv run support-agent tool`.
 
 ## Development
 
