@@ -15,6 +15,7 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 cp .env.example .env           # add your Slack and GitHub tokens
+ollama pull qwen2.5:7b         # the free local model (see docs/llm-setup.md)
 uv run support-agent run
 ```
 
@@ -22,6 +23,7 @@ uv run support-agent run
 |---|---|
 | [`docs/slack-app-setup.md`](docs/slack-app-setup.md) | Creating the Slack app from [`manifest.yml`](manifest.yml) in a free workspace |
 | [`docs/github-setup.md`](docs/github-setup.md) | Choosing the repository, a least-privilege token, and trying the tools from the terminal |
+| [`docs/llm-setup.md`](docs/llm-setup.md) | Picking a model: free local Ollama by default, free hosted tiers, or Claude |
 
 ## What it does so far
 
@@ -29,6 +31,7 @@ uv run support-agent run
 - Answers `@support-agent` mentions in a thread, with 👀 while working and ✅ when done.
 - Asks what is wrong when it is mentioned with no description.
 - Has read-only tools for one GitHub repository: list and read files, regex code search over a shallow clone, recent commits and diffs, issues and pull requests. Try them with `uv run support-agent tool`.
+- Investigates with an LLM in a tool-calling loop and replaces its "Looking into it" message with a report: confidence, summary, root cause, evidence linked to the exact lines, a suggested fix and a workaround. Try it with `uv run support-agent ask "..."`.
 
 ## Development
 
