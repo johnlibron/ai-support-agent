@@ -17,6 +17,7 @@ def answer(edits, title="Treat a missing discount as zero"):
     return "```json\n" + json.dumps({"title": title, "body": "Guards the null discount.", "edits": edits}) + "\n```"
 
 
+TEST_FILE = {"path": "tests/test_checkout.py", "create": "def test_no_discount():\n    assert total(Cart()) == 10\n"}
 GOOD_EDIT = {"path": "app/checkout.py", "find": "discount.amount", "replace": "(discount.amount if discount else 0)"}
 
 
@@ -81,7 +82,7 @@ def test_slug():
 def test_author_opens_one_commit_draft_pr_after_a_retry(github):
     client = ScriptedOpenAI(
         completion(content=answer([{"path": "app/checkout.py", "find": "not there", "replace": "x"}])),
-        completion(content=answer([GOOD_EDIT])),
+        completion(content=answer([GOOD_EDIT, TEST_FILE])),
     )
     repo = github.repo()
     author = PullRequestAuthor(OpenAICompatibleProvider("m", "http://x", "", client=client), Toolbox(repo), repo)

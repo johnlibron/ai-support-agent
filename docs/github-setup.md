@@ -58,3 +58,20 @@ Every investigation tool is read-only. Only the **Open draft PR** buttons write,
 - At most 5 files, never under `.github/` or `.git/`, and no `..` in paths.
 - Each edit is a find-and-replace whose "find" text must appear exactly once in the current file. If the model copies the code wrong, it gets the error back once to correct it, and otherwise the PR is not opened.
 - The PR body says it was written by an AI model, and carries the report, the evidence links and the original question.
+- Code checks the shape of the change before anything is pushed:
+
+  | Kind | Must | Must not |
+  |---|---|---|
+  | Fix | change application code, and add or update a test (set `AGENT_FIX_REQUIRES_TEST=false` for a repo with no tests) | delete assertions or add skip markers (`@pytest.mark.skip`, `it.skip`, `xit`, `@Disabled`, `t.Skip`) |
+  | Workaround | make any new script under `scripts/`, `bin/`, `tasks/` or `jobs/` a dry run unless run with `--apply` | change an existing test |
+
+  A change that breaks a rule goes back to the model once with the reasons, like an edit that does not apply.
+
+## Secrets
+
+Secrets are masked before the model sees a tool result, and again before anything is posted to Slack or GitHub:
+
+- tokens with a known shape (GitHub, Slack, AWS, Google, OpenAI and Anthropic keys, JWTs, private key blocks), `Bearer` values and passwords inside URLs;
+- the value of every environment variable whose name contains `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, `PRIVATE_KEY`, `DATABASE_URL` or `DSN`.
+
+Source code is otherwise left as it is, so the model can still copy it exactly for a find-and-replace. Data from logs, databases and tickets also loses `password=…`-style values, email addresses and phone numbers. An edit that contains a secret, or `[REDACTED]`, is refused.

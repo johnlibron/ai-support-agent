@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .redaction import redact
 from .report import CONFIDENCE, Evidence, Report, plan_from
 from .tools import INTEGER, STRING, params
 
@@ -123,7 +124,7 @@ class Session:
         if self.exhausted:
             return json.dumps({"error": f"The budget is used up. Call {SUBMIT} now with what you have."})
         self.calls += 1
-        result = self.tools.call(name, args)
+        result = redact(self.tools.call(name, args))
         record = Record(evidence_id(name, args, result), name, args, result)
         self.records[record.id] = record
         return f'{{"evidence_id": "{record.id}", "result": {result}}}'
