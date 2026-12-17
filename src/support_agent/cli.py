@@ -1,8 +1,17 @@
 import argparse
+import json
 import logging
 import sys
 
-from .config import ConfigError, Settings
+from .config import ConfigError, GitHubSettings, SlackSettings, load_env
+
+
+def toolbox():
+    from .github import GitHubRepo
+    from .tools import Toolbox
+
+    gh = GitHubSettings.from_env()
+    return Toolbox(GitHubRepo(gh.repo, gh.token))
 
 
 def run(_: argparse.Namespace) -> int:
@@ -10,23 +19,42 @@ def run(_: argparse.Namespace) -> int:
 
     from .slack_app import build_app
 
-    try:
-        settings = Settings.from_env()
-    except ConfigError as exc:
-        print(f"Config error: {exc}", file=sys.stderr)
-        return 2
-    logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    app = build_app(settings.slack_bot_token)
-    SocketModeHandler(app, settings.slack_app_token).start()
+    slack = SlackSettings.from_env()
+    app = build_app(slack.bot_token)
+    SocketModeHandler(app, slack.app_token).start()
+    return 0
+
+
+def tool(args: argparse.Namespace) -> int:
+    box = toolbox()
+    if not args.name:
+        for spec in box.specs():
+            print(f"{spec['function']['name']:16} {spec['function']['description']}")
+        return 0
+    kwargs = {}
+    for pair in args.args:
+        key, _, value = pair.partition("=")
+        kwargs[key] = int(value) if value.isdigit() else value
+    print(json.dumps(json.loads(box.call(args.name, kwargs)), indent=2))
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    level = load_env()
+    logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(prog="support-agent")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("run", help="Connect to Slack over Socket Mode and answer mentions").set_defaults(func=run)
+    tool_cmd = commands.add_parser("tool", help="Call one investigation tool by hand, e.g. tool read_file path=app.py")
+    tool_cmd.add_argument("name", nargs="?", help="Tool name; leave out to list the tools")
+    tool_cmd.add_argument("args", nargs="*", help="key=value arguments")
+    tool_cmd.set_defaults(func=tool)
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
