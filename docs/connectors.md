@@ -1,0 +1,50 @@
+# Production connectors
+
+Out of the box the agent only reads the GitHub repository. Connectors give it read-only access to the systems behind production. Each one is **off until you add its settings** to `.env`; nothing else needs to change.
+
+```bash
+uv run support-agent connectors     # which are on, and what each still needs
+```
+
+```
+on   database     Read-only SQL on a Postgres database (a read replica, ideally)
+off  logs         ...  (set LOGS_BACKEND)
+```
+
+Every connector is read-only, and its results are treated as customer data: secrets, `password=…` values, email addresses and phone numbers are masked before the model sees them (see [Secrets](github-setup.md#secrets)).
+
+Install the extras a connector needs with `uv sync --extra <name>`, or everything with `uv sync --all-extras`.
+
+## Database (Postgres)
+
+`uv sync --extra database`
+
+| Setting | Required | Default | |
+|---|---|---|---|
+| `DATABASE_URL` | yes | | `postgresql://user:password@host:5432/db` |
+| `DATABASE_MAX_ROWS` | | `200` | Rows returned per query |
+| `DATABASE_TIMEOUT_MS` | | `5000` | Statement and lock timeout |
+| `DATABASE_HIDDEN_COLUMNS` | | passwords, tokens, keys, card and tax numbers, email, phone, address, birth date | Regex of column names the agent may not query and that are masked in results |
+
+Tools: `db_list_tables`, `db_describe_table`, `db_run_sql`.
+
+The model writes its own `SELECT`s, because the useful questions during an incident are the ones nobody prepared a query for. The safety comes from layers, strongest first:
+
+1. **A read-only database user, on a read replica.** This is the real boundary; set it up before anything else:
+
+   ```sql
+   create role support_agent login password '...' connection limit 3;
+   alter role support_agent set default_transaction_read_only = on;
+   alter role support_agent set statement_timeout = '5s';
+   grant connect on database app to support_agent;
+   grant usage on schema public to support_agent;
+   grant select on all tables in schema public to support_agent;
+   -- take personal columns away entirely, for example:
+   revoke select on users from support_agent;
+   grant select (id, created_at, status) on users to support_agent;
+   ```
+
+2. **A read-only transaction.** Every query runs inside `BEGIN READ ONLY … ROLLBACK` with `statement_timeout` and `lock_timeout`, tagged `application_name=support-agent` so it shows up in `pg_stat_activity` and audit logs. Tested against Postgres 16: an `INSERT` that skips the SQL check still fails with "cannot execute INSERT in a read-only transaction".
+3. **A SQL check before it runs** (parsed with [sqlglot](https://github.com/tobymao/sqlglot)): exactly one statement; `SELECT`, `WITH` and `UNION` only; no data-modifying CTEs, `SELECT INTO`, `FOR UPDATE`, `SET` or transactions; no dangerous functions (`pg_sleep`, `dblink`, `pg_read_file`, `nextval`, `set_config`, advisory locks…); no hidden columns, even in a `WHERE`.
+4. **Caps on what comes back**: 200 rows and about 60 KB, with hidden columns masked by name.
+5. **The prompt** asks the model to describe a table before querying it and to select only what it needs. This is the weakest layer and only guidance.

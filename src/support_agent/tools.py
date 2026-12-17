@@ -3,7 +3,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
+from .connectors.base import ConnectorError
 from .github import GitHubError, GitHubRepo
+from .redaction import redact
+
+DRIVER_ERRORS = {"psycopg", "google"}
 
 
 @dataclass(frozen=True)
@@ -12,6 +18,7 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     fn: Callable[..., Any]
+    data: bool = False
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -29,7 +36,7 @@ INTEGER = {"type": "integer"}
 
 
 class Toolbox:
-    def __init__(self, repo: GitHubRepo):
+    def __init__(self, repo: GitHubRepo, extra: list[Tool] | None = None):
         self.repo = repo
         self.tools = {
             t.name: t
@@ -75,6 +82,8 @@ class Toolbox:
                 ),
             ]
         }
+        for tool in extra or []:
+            self.tools[tool.name] = tool
 
     def specs(self) -> list[dict[str, Any]]:
         return [t.spec() for t in self.tools.values()]
@@ -94,6 +103,11 @@ class Toolbox:
         if missing:
             return json.dumps({"error": f"missing {', '.join(missing)}"})
         try:
-            return json.dumps(tool.fn(**kwargs), default=str)
-        except (GitHubError, ValueError, TypeError) as exc:
+            result = json.dumps(tool.fn(**kwargs), default=str)
+        except (GitHubError, ConnectorError, httpx.HTTPError, ValueError, TypeError) as exc:
             return json.dumps({"error": str(exc)})
+        except Exception as exc:
+            if type(exc).__module__.split(".")[0] not in DRIVER_ERRORS:
+                raise
+            return json.dumps({"error": f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"})
+        return redact(result, data=True) if tool.data else result
