@@ -16,6 +16,7 @@ def report_from_dict(data: dict[str, Any]) -> Report:
         fix=Plan(**data["fix"]) if data.get("fix") else None,
         workaround=Plan(**data["workaround"]) if data.get("workaround") else None,
         steps=data.get("steps", []),
+        **{k: data[k] for k in ("fault_path", "fault_symbol", "issue", "issue_url", "issue_status") if k in data},
     )
 
 
@@ -39,6 +40,12 @@ class ReportStore:
         record = json.loads(self.path(report_id).read_text())
         record["report"] = report_from_dict(record["report"])
         return record
+
+    def set_issue(self, report_id: str, report: Report) -> None:
+        path = self.path(report_id)
+        record = json.loads(path.read_text())
+        record["report"] = report.to_dict()
+        path.write_text(json.dumps(record))
 
     def set_pr(self, report_id: str, kind: str, url: str) -> None:
         path = self.path(report_id)

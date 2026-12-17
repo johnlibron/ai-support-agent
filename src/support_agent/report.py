@@ -31,6 +31,11 @@ class Report:
     fix: Plan | None = None
     workaround: Plan | None = None
     steps: list[str] = field(default_factory=list)
+    fault_path: str = ""
+    fault_symbol: str = ""
+    issue: int | None = None
+    issue_url: str = ""
+    issue_status: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -91,4 +96,11 @@ def parse_report(question: str, text: str, steps: list[str]) -> Report:
         fix=plan_from(data.get("fix")),
         workaround=plan_from(data.get("workaround")),
         steps=steps,
+        **fault_from(data.get("fault_location")),
     )
+
+
+def fault_from(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict) or not str(value.get("path") or "").strip():
+        return {}
+    return {"fault_path": str(value["path"]).strip(), "fault_symbol": str(value.get("symbol") or "").strip()}

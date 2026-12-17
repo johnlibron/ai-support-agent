@@ -148,10 +148,17 @@ def pr_body(change: Change, report: Report, kind: str, link) -> str:
                 f"## Investigation ({report.confidence} confidence)\n{report.summary}\n\n"
                 f"**Root cause:** {report.root_cause}",
                 "## Evidence\n" + evidence if evidence else "",
+                issue_link(report, kind),
             ]
             if part
         )
     )
+
+
+def issue_link(report: Report, kind: str) -> str:
+    if not report.issue:
+        return ""
+    return f"{'Fixes' if kind == 'fix' else 'Refs'} #{report.issue}"
 
 
 class PullRequestAuthor:

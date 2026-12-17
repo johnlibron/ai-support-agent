@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .redaction import redact
-from .report import CONFIDENCE, Evidence, Report, plan_from
+from .report import CONFIDENCE, Evidence, Report, fault_from, plan_from
 from .tools import INTEGER, STRING, params
 
 SUBMIT = "submit_report"
@@ -19,7 +19,8 @@ SUBMIT_SPEC = {
     "function": {
         "name": SUBMIT,
         "description": "Finish the investigation. Every evidence item must cite an evidence_id from a tool result "
-        "in this session and a path that result mentions. Leave out fix or workaround when there is none.",
+        "in this session and a path that result mentions. Leave out fix or workaround when there is none. "
+        "fault_location is the file and the function, class or route where the fault is.",
         "parameters": params(
             ("summary", "root_cause", "confidence", "evidence"),
             summary=STRING,
@@ -31,6 +32,7 @@ SUBMIT_SPEC = {
             },
             fix=PLAN,
             workaround=PLAN,
+            fault_location=params(("path",), path=STRING, symbol=STRING),
         ),
     },
 }
@@ -154,6 +156,9 @@ class Session:
                 found.append(f"evidence {record.id} does not mention {item.get('path')!r}")
         if data.get("confidence") in ("high", "medium") and not evidence:
             found.append("a high or medium confidence report must cite evidence")
+        fault = data.get("fault_location")
+        if isinstance(fault, dict) and fault.get("path") and not self.seen(str(fault["path"])):
+            found.append(f"fault_location {fault['path']!r} never appeared in a tool result")
         fix = data.get("fix")
         files = fix.get("files") if isinstance(fix, dict) else None
         if files and not any(self.read(str(f)) for f in files):
@@ -181,6 +186,7 @@ class Session:
             ],
             fix=plan_from(data.get("fix")),
             workaround=plan_from(data.get("workaround")),
+            **fault_from(data.get("fault_location")),
         )
         return json.dumps({"ok": True, "message": "Report accepted. Stop here."})
 

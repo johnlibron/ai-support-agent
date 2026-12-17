@@ -34,7 +34,8 @@ If you cannot call tools, answer instead with only a JSON object in a ```json bl
   "confidence": "high | medium | low",
   "evidence": [{{"id": "ev-...", "path": "app/x.py", "line": 42, "note": "what this line shows"}}],
   "fix": {{"summary": "the code change", "files": ["app/x.py"]}},
-  "workaround": {{"summary": "how to unblock users now", "files": []}}
+  "workaround": {{"summary": "how to unblock users now", "files": []}},
+  "fault_location": {{"path": "app/x.py", "symbol": "function, class or route"}}
 }}"""
 
 
