@@ -32,7 +32,7 @@ def test_openai_loop_runs_tools_then_parses_the_report():
 
 
 def test_step_limit_forces_a_report_and_caps_confidence():
-    endless = [completion(calls=[tool_call(f"c{i}", "recent_commits")]) for i in range(2)]
+    endless = [completion(calls=[tool_call(f"c{i}", "search_code", query=f"discount{i}?")]) for i in range(2)]
     client = ScriptedOpenAI(*endless, completion(content=FINAL))
     provider = OpenAICompatibleProvider("m", "http://x", "", client=client)
     report = Investigator(provider, toolbox(), "acme/shop", max_steps=2).investigate("slow")

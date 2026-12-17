@@ -24,10 +24,11 @@ def toolbox():
 def investigator():
     from .investigator import Investigator
     from .llm import provider_from_env
+    from .session import Budget
 
     repo, box = repo_and_toolbox()
     provider = provider_from_env()
-    return repo, box, provider, Investigator(provider, box, str(repo.repo))
+    return repo, box, provider, Investigator(provider, box, str(repo.repo), budget=Budget.from_env())
 
 
 def cache_dir() -> Path:

@@ -1,9 +1,10 @@
 from typing import Any
 
-from .base import AgentRun, ToolExecutor, clip, describe_call
+from .base import AgentRun, ToolExecutor, charge, clip, describe_call
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+OUT_OF_BUDGET = "You are out of budget for tools. Answer now with the report as JSON in a ```json block."
 
 
 def anthropic_tools(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -45,6 +46,8 @@ class AnthropicProvider:
         specs = anthropic_tools(tools.specs())
         for _ in range(max_steps):
             response = self.create(system=system, tools=specs, messages=messages)
+            usage = getattr(response, "usage", None)
+            charge(tools, getattr(usage, "input_tokens", 0) + getattr(usage, "output_tokens", 0))
             if response.stop_reason == "refusal":
                 return AgentRun("The model declined to investigate this request.", steps)
             text = "".join(b.text for b in response.content if b.type == "text")
@@ -60,7 +63,11 @@ class AnthropicProvider:
                 result = tools.call(use.name, use.input)
                 results.append({"type": "tool_result", "tool_use_id": use.id, "content": clip(result)})
             messages.append({"role": "user", "content": results})
-        messages.append({"role": "user", "content": "You are out of tool calls. Write the final report now."})
+            if getattr(tools, "finished", False):
+                return AgentRun(text, steps)
+            if getattr(tools, "exhausted", False):
+                break
+        messages.append({"role": "user", "content": OUT_OF_BUDGET})
         response = self.create(system=system, messages=messages, tools=specs, tool_choice={"type": "none"})
         text = "".join(b.text for b in response.content if b.type == "text")
         return AgentRun(text, steps, stopped_early=True)
