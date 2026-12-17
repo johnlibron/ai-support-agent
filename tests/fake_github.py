@@ -46,7 +46,16 @@ def default_routes() -> dict[tuple[str, str], Callable[[httpx.Request], httpx.Re
             200, json={"items": [{"number": 7, "title": "500 on checkout", "state": "open", "html_url": "u"}]}
         )
 
+    def created(payload):
+        return lambda request: httpx.Response(201, json=payload)
+
     return {
+        ("GET", f"/repos/{REPO}/git/ref/heads/main"): lambda _: httpx.Response(200, json={"object": {"sha": "head1"}}),
+        ("GET", f"/repos/{REPO}/git/commits/head1"): lambda _: httpx.Response(200, json={"tree": {"sha": "tree1"}}),
+        ("POST", f"/repos/{REPO}/git/trees"): created({"sha": "tree2"}),
+        ("POST", f"/repos/{REPO}/git/commits"): created({"sha": "commit2"}),
+        ("POST", f"/repos/{REPO}/git/refs"): created({"ref": "x"}),
+        ("POST", f"/repos/{REPO}/pulls"): created({"number": 12, "html_url": "https://github.com/acme/shop/pull/12"}),
         ("GET", f"/repos/{REPO}"): repo,
         ("GET", "contents"): contents,
         ("GET", "/search/code"): search_code,

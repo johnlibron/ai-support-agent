@@ -21,7 +21,7 @@ The manifest sets everything you would otherwise click through by hand:
 | `app_mentions:read` | Permission to receive those mentions. |
 | `chat:write` | Permission to post replies. |
 | `reactions:write` | Permission to add the 👀 and ✅ reactions that show progress. |
-| `interactivity.is_enabled` | Lets the bot's buttons send click events (used later for feedback buttons). |
+| `interactivity.is_enabled` | Lets clicks on the report's **Open draft PR** buttons reach the agent. With Socket Mode they arrive over the same WebSocket, so no Request URL is needed. |
 
 When you change the manifest later, paste the new version under **App Manifest** in the app's settings and reinstall the app if Slack asks.
 
