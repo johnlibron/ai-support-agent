@@ -38,7 +38,7 @@ uv run support-agent run
 - Opens a **draft** pull request with the fix or the workaround when someone clicks the button under the report: one commit on a new `support-agent/` branch, for a person to review. It never merges. A fix must come with a test and may not weaken existing tests; a workaround script is a dry run unless run with `--apply`.
 - Files each confident diagnosis as one GitHub issue per fault: a repeat becomes a comment, and a repeat after the issue is closed reopens it.
 - Answers review comments on its own draft PRs: a reply to every ask, at most one commit per round, never a force-push, and a hand-over to a person after 6 rounds.
-- Reads production systems through optional connectors, each off until you add its settings. `uv run support-agent connectors` shows which are on. So far: read-only SQL on Postgres, log search on Loki or Google Cloud Logging, and Zendesk, Freshdesk and Jira tickets.
+- Reads production systems through optional connectors, each off until you add its settings. `uv run support-agent connectors` shows which are on. So far: read-only SQL on Postgres, log search on Loki or Google Cloud Logging, Zendesk, Freshdesk and Jira tickets, and Cloud Run deployments.
 - Masks secrets in everything the model reads and everything it posts.
 
 ## How it fits together
@@ -48,6 +48,7 @@ flowchart LR
     U[Slack thread] -- "@support-agent ..." --> S[Socket Mode app]
     S --> I[Investigator: LLM tool loop]
     I -- read-only tools --> G[(GitHub repo:<br/>code, commits, issues)]
+    I -. "optional connectors, off by default" .-> C[(Postgres replica, logs,<br/>helpdesk, Jira, Cloud Run)]
     I -- report + buttons --> U
     U -- "Open draft fix PR" --> P[PR author: LLM writes the edits]
     P -- "branch + commit + draft PR" --> G

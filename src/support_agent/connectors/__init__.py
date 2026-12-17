@@ -9,7 +9,7 @@ from .base import ConnectorError
 if TYPE_CHECKING:
     from ..tools import Tool
 
-MODULES = ("database", "logs", "helpdesk", "jira")
+MODULES = ("database", "logs", "helpdesk", "jira", "cloudrun")
 
 
 @dataclass(frozen=True)
