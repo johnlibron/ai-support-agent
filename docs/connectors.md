@@ -105,3 +105,30 @@ Tools: `jira_get_issue` (description and latest 15 comments, flattened from Atla
 | `JIRA_API_TOKEN` | yes | [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). A scoped token with `read:jira-work` is enough. |
 
 Both connectors only read. The agent never comments on or changes a ticket.
+
+## Cloud Run deployments
+
+`uv sync --extra gcp`
+
+Tools: `list_services` and `list_deployments`. For a service, the newest revisions with when each was deployed, how much traffic it serves, whether it is ready, and the git commit it was built from. The model can then tell whether the problem began with a deployment, and compare the running commit with the default branch.
+
+| Setting | Required | |
+|---|---|---|
+| `CLOUD_RUN_REGION` | yes | e.g. `us-central1` |
+| `CLOUD_RUN_PROJECT` | yes, or `GCP_PROJECT` | The project the services run in |
+| `CLOUD_RUN_SERVICES` | | Comma-separated allow-list; leave empty for every service in the region |
+
+The commit is read, in order, from a revision label or annotation named `commit-sha` (or `git-sha`, `git_commit`…), an environment variable `COMMIT_SHA`, `GIT_SHA`, `GIT_COMMIT` or `SOURCE_VERSION`, or an image tag that looks like a SHA. The simplest way to make it reliable is to deploy with `gcloud run deploy … --labels commit-sha=$COMMIT_SHA`.
+
+Credentials work as for Cloud Logging (Application Default Credentials), and are only looked up when a tool is first used. The identity needs **Cloud Run Viewer** (`roles/run.viewer`) and nothing else.
+
+## Least privilege, in one place
+
+| Connector | Give the agent | Never give it |
+|---|---|---|
+| Database | a `SELECT`-only role on a read replica, personal columns revoked | the app's own user, or the primary |
+| Loki | a read-only token for the production tenant | a token that can push or delete |
+| Cloud Logging | `roles/logging.viewer` | `roles/logging.admin`, private logs viewer |
+| Zendesk / Freshdesk | an agent account with the lightest role that reads tickets | an admin token |
+| Jira | a token scoped to `read:jira-work` | a token from an admin account |
+| Cloud Run | `roles/run.viewer` | `roles/run.developer` or anything that deploys |
