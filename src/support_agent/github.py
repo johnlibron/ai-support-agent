@@ -11,9 +11,14 @@ from .mirror import LocalMirror, MirrorError
 API = "https://api.github.com"
 MAX_FILE_LINES = 400
 MAX_PATCH_CHARS = 4000
+AGENT_PREFIX = "support-agent/"
 
 
 class GitHubError(RuntimeError):
+    pass
+
+
+class BranchMoved(GitHubError):
     pass
 
 
@@ -187,7 +192,7 @@ class GitHubRepo:
         }
 
     def open_draft_pr(self, branch: str, title: str, body: str, files: dict[str, str], message: str) -> dict[str, Any]:
-        if not branch.startswith("support-agent/"):
+        if not branch.startswith(AGENT_PREFIX):
             raise GitHubError("The agent only pushes to support-agent/ branches")
         base = self.default_branch
         head = self.get(f"{self.base}/git/ref/heads/{base}")["object"]["sha"]
@@ -220,3 +225,42 @@ class GitHubRepo:
 
     def reopen_issue(self, number: int) -> None:
         self.request("PATCH", f"{self.base}/issues/{number}", json={"state": "open"})
+
+    @property
+    def pr_base(self) -> str:
+        return f"{self.base}/pulls"
+
+    def agent_pull_requests(self) -> list[dict[str, Any]]:
+        pulls = self.get(self.pr_base, {"state": "open", "per_page": 50})
+        return [p for p in pulls if p["head"]["ref"].startswith(AGENT_PREFIX)]
+
+    def pull_files(self, number: int) -> list[dict[str, Any]]:
+        files = self.get(f"{self.pr_base}/{number}/files", {"per_page": 50})
+        return [{"path": f["filename"], "patch": (f.get("patch") or "")[:MAX_PATCH_CHARS]} for f in files]
+
+    def review_comments(self, number: int) -> list[dict[str, Any]]:
+        return self.get(f"{self.pr_base}/{number}/comments", {"per_page": 100})
+
+    def reviews(self, number: int) -> list[dict[str, Any]]:
+        return self.get(f"{self.pr_base}/{number}/reviews", {"per_page": 100})
+
+    def issue_comments(self, number: int) -> list[dict[str, Any]]:
+        return self.get(f"{self.base}/issues/{number}/comments", {"per_page": 100})
+
+    def reply_review_comment(self, number: int, comment_id: int, body: str) -> None:
+        self.request("POST", f"{self.pr_base}/{number}/comments/{comment_id}/replies", json={"body": body})
+
+    def push_commit(self, branch: str, expected_head: str, files: dict[str, str], message: str) -> str:
+        if not branch.startswith(AGENT_PREFIX):
+            raise GitHubError("The agent only pushes to support-agent/ branches")
+        head = self.get(f"{self.base}/git/ref/heads/{branch}")["object"]["sha"]
+        if head != expected_head:
+            raise BranchMoved(f"{branch} moved from {expected_head[:7]} to {head[:7]}")
+        base_tree = self.get(f"{self.base}/git/commits/{head}")["tree"]["sha"]
+        tree = [{"path": path, "mode": "100644", "type": "blob", "content": content} for path, content in files.items()]
+        new_tree = self.request("POST", f"{self.base}/git/trees", json={"base_tree": base_tree, "tree": tree})["sha"]
+        commit = self.request(
+            "POST", f"{self.base}/git/commits", json={"message": message, "tree": new_tree, "parents": [head]}
+        )["sha"]
+        self.request("PATCH", f"{self.base}/git/refs/heads/{branch}", json={"sha": commit, "force": False})
+        return commit

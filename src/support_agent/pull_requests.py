@@ -54,10 +54,12 @@ def fix_requires_test() -> bool:
     return os.getenv("AGENT_FIX_REQUIRES_TEST", "true").strip().lower() not in ("0", "false", "no")
 
 
-def shape_problems(kind: str, originals: dict[str, str | None], files: dict[str, str]) -> list[str]:
+def shape_problems(
+    kind: str, originals: dict[str, str | None], files: dict[str, str], revision: bool = False
+) -> list[str]:
     problems = []
     tests = [p for p in files if is_test(p)]
-    if kind == "fix":
+    if kind == "fix" and not revision:
         if len(tests) == len(files):
             problems.append("a fix must change application code, not only tests")
         if not tests and fix_requires_test():
@@ -94,13 +96,14 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "change"
 
 
-def build_change(repo: GitHubRepo, text: str, kind: str | None = None) -> Change:
-    data = last_json_object(text)
-    if not data or not isinstance(data.get("edits"), list) or not data["edits"]:
-        raise ChangeError("The model did not return any edits.")
+def apply_edits(
+    repo: GitHubRepo, edits: list[dict], ref: str | None = None
+) -> tuple[dict[str, str], dict[str, str | None]]:
     files: dict[str, str] = {}
     originals: dict[str, str | None] = {}
-    for edit in data["edits"]:
+    for edit in edits:
+        if not isinstance(edit, dict):
+            raise ChangeError("Each edit must be an object.")
         path = str(edit.get("path", "")).strip().lstrip("/")
         if not path or ".." in path.split("/") or path.startswith(BLOCKED_PREFIXES):
             raise ChangeError(f"Refusing to edit {path!r}.")
@@ -115,7 +118,7 @@ def build_change(repo: GitHubRepo, text: str, kind: str | None = None) -> Change
             raise ChangeError(f"Edit for {path} needs find and replace text.")
         if path not in files:
             try:
-                files[path] = repo.file_text(path)[0]
+                files[path] = repo.file_text(path, ref)[0]
                 originals[path] = files[path]
             except GitHubError as exc:
                 raise ChangeError(f"Cannot read {path}: {exc}") from exc
@@ -125,6 +128,14 @@ def build_change(repo: GitHubRepo, text: str, kind: str | None = None) -> Change
         files[path] = files[path].replace(find, replace)
     if len(files) > MAX_FILES:
         raise ChangeError(f"The change touches {len(files)} files; the limit is {MAX_FILES}.")
+    return files, originals
+
+
+def build_change(repo: GitHubRepo, text: str, kind: str | None = None) -> Change:
+    data = last_json_object(text)
+    if not data or not isinstance(data.get("edits"), list) or not data["edits"]:
+        raise ChangeError("The model did not return any edits.")
+    files, originals = apply_edits(repo, data["edits"])
     problems = shape_problems(kind, originals, files) if kind else []
     if problems:
         raise ChangeError("The change breaks the pull request rules: " + "; ".join(problems) + ".")
