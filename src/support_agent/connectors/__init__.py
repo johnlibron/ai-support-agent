@@ -9,7 +9,7 @@ from .base import ConnectorError
 if TYPE_CHECKING:
     from ..tools import Tool
 
-MODULES = ("database",)
+MODULES = ("database", "logs")
 
 
 @dataclass(frozen=True)

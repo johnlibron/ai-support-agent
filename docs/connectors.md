@@ -48,3 +48,36 @@ The model writes its own `SELECT`s, because the useful questions during an incid
 3. **A SQL check before it runs** (parsed with [sqlglot](https://github.com/tobymao/sqlglot)): exactly one statement; `SELECT`, `WITH` and `UNION` only; no data-modifying CTEs, `SELECT INTO`, `FOR UPDATE`, `SET` or transactions; no dangerous functions (`pg_sleep`, `dblink`, `pg_read_file`, `nextval`, `set_config`, advisory locks…); no hidden columns, even in a `WHERE`.
 4. **Caps on what comes back**: 200 rows and about 60 KB, with hidden columns masked by name.
 5. **The prompt** asks the model to describe a table before querying it and to select only what it needs. This is the weakest layer and only guidance.
+
+## Logs
+
+One tool, `search_logs`, newest entries first, over one of two backends. Loki also gets `list_log_labels`, so the model can find the right `app` or `service` label before searching.
+
+| Setting | Required | Default | |
+|---|---|---|---|
+| `LOGS_BACKEND` | yes | | `loki` or `gcp` |
+| `LOGS_DEFAULT_HOURS` | | `24` | Window when the model gives none |
+| `LOGS_MAX_HOURS` | | `168` | Longest window it may ask for |
+| `LOGS_MAX_ENTRIES` | | `100` | Entries per search |
+
+### Grafana Loki
+
+| Setting | Required | |
+|---|---|---|
+| `LOKI_URL` | yes | e.g. `http://loki:3100` or your Grafana Cloud Loki URL |
+| `LOKI_USER` + `LOKI_TOKEN` | | Basic auth (Grafana Cloud: the stack's user ID and an access policy token with `logs:read`) |
+| `LOKI_TOKEN` alone | | Sent as a bearer token |
+| `LOKI_TENANT` | | `X-Scope-OrgID` for a multi-tenant Loki |
+| `LOKI_MAX_GB` | | `10`: the most one query may read |
+
+Before each search the agent asks Loki's index how many bytes the stream selector covers in that window, and refuses anything over `LOKI_MAX_GB`. Broad log queries are the easiest way for an agent to run up a bill.
+
+### Google Cloud Logging
+
+`uv sync --extra gcp`
+
+| Setting | Required | |
+|---|---|---|
+| `GCP_PROJECT` | yes | The project whose logs to search |
+
+It uses Application Default Credentials: run `gcloud auth application-default login` on your machine, or run the agent as a service account. That identity needs only **Logs Viewer** (`roles/logging.viewer`) on the project.
