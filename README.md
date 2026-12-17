@@ -24,6 +24,7 @@ uv run support-agent run
 | [`docs/slack-app-setup.md`](docs/slack-app-setup.md) | Creating the Slack app from [`manifest.yml`](manifest.yml) in a free workspace |
 | [`docs/github-setup.md`](docs/github-setup.md) | Choosing the repository, a least-privilege token, and trying the tools from the terminal |
 | [`docs/llm-setup.md`](docs/llm-setup.md) | Picking a model: free local Ollama by default, free hosted tiers, or Claude |
+| [`docs/review-loop.md`](docs/review-loop.md) | How the agent answers review comments on its own draft PRs |
 
 ## What it does so far
 
@@ -35,6 +36,7 @@ uv run support-agent run
 - Checks every report in code before posting it: each claim cites an evidence ID from a tool result in that run, and every run has a budget of tool calls, time and tokens.
 - Opens a **draft** pull request with the fix or the workaround when someone clicks the button under the report: one commit on a new `support-agent/` branch, for a person to review. It never merges. A fix must come with a test and may not weaken existing tests; a workaround script is a dry run unless run with `--apply`.
 - Files each confident diagnosis as one GitHub issue per fault: a repeat becomes a comment, and a repeat after the issue is closed reopens it.
+- Answers review comments on its own draft PRs: a reply to every ask, at most one commit per round, never a force-push, and a hand-over to a person after 6 rounds.
 - Masks secrets in everything the model reads and everything it posts.
 
 ## How it fits together
@@ -47,6 +49,8 @@ flowchart LR
     I -- report + buttons --> U
     U -- "Open draft fix PR" --> P[PR author: LLM writes the edits]
     P -- "branch + commit + draft PR" --> G
+    R[Reviser: polls its PRs] -- "replies + one commit per round" --> G
+    G -- review comments --> R
 ```
 
 ## Development

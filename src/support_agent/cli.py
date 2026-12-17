@@ -51,13 +51,54 @@ def track_issues() -> bool:
     return os.getenv("AGENT_TRACK_ISSUES", "true").strip().lower() not in ("0", "false", "no")
 
 
+def reviser(repo, box, provider):
+    from .reviser import Reviser, RevisionStore
+
+    return Reviser(provider, box, repo, RevisionStore(cache_dir() / "revisions"))
+
+
+def revise_enabled() -> bool:
+    return os.getenv("AGENT_REVISE", "true").strip().lower() not in ("0", "false", "no")
+
+
+def revise_interval() -> float:
+    return float(os.getenv("AGENT_REVISE_INTERVAL", "120") or 120)
+
+
+def start_reviser(repo, box, provider) -> None:
+    import threading
+
+    thread = threading.Thread(
+        target=reviser(repo, box, provider).run_forever,
+        args=(revise_interval(), threading.Event()),
+        name="reviser",
+        daemon=True,
+    )
+    thread.start()
+
+
+def revise(args: argparse.Namespace) -> int:
+    import threading
+
+    repo, box, provider, _ = investigator()
+    agent = reviser(repo, box, provider)
+    if args.once:
+        print(f"Revised {agent.poll_once()} pull request(s)")
+        return 0
+    agent.run_forever(revise_interval(), threading.Event())
+    return 0
+
+
 def run(_: argparse.Namespace) -> int:
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
     from .slack_app import build_app
 
     slack = SlackSettings.from_env()
-    handler, pr_action = slack_handlers(*investigator(), cache_dir() / "reports")
+    repo, box, provider, agent = investigator()
+    if revise_enabled():
+        start_reviser(repo, box, provider)
+    handler, pr_action = slack_handlers(repo, box, provider, agent, cache_dir() / "reports")
     app = build_app(slack.bot_token, handler, pr_action)
     SocketModeHandler(app, slack.app_token).start()
     return 0
@@ -97,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
     ask_cmd = commands.add_parser("ask", help="Investigate a problem from the terminal, without Slack")
     ask_cmd.add_argument("question", nargs="+")
     ask_cmd.set_defaults(func=ask)
+    revise_cmd = commands.add_parser("revise", help="Answer review comments on the agent's own draft PRs")
+    revise_cmd.add_argument("--once", action="store_true", help="Check once and exit instead of polling")
+    revise_cmd.set_defaults(func=revise)
     args = parser.parse_args(argv)
     try:
         return args.func(args)
