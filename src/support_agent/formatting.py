@@ -63,12 +63,22 @@ def report_blocks(
             "elements": [
                 {
                     "type": "mrkdwn",
-                    "text": f"Checked with {len(report.steps)} tool calls. I can be wrong: verify before acting.",
+                    "text": f"Checked with {len(report.steps)} tool calls.{issue_note(report)} "
+                    "I can be wrong: verify before acting.",
                 }
             ],
         }
     )
     return blocks
+
+
+ISSUE_NOTE = {"new": "Filed as", "recurring": "Seen before:", "reopened": "Came back, reopened"}
+
+
+def issue_note(report: Report) -> str:
+    if not report.issue:
+        return ""
+    return f" {ISSUE_NOTE.get(report.issue_status, 'Tracked in')} <{report.issue_url}|#{report.issue}>."
 
 
 def report_text(report: Report) -> str:

@@ -36,13 +36,19 @@ def cache_dir() -> Path:
 
 
 def slack_handlers(repo, box, provider, agent, store_root: Path):
+    from .issues import FaultTracker
     from .pull_requests import PullRequestAuthor
     from .slack_app import MentionHandler, PullRequestAction
     from .store import ReportStore
 
     store = ReportStore(store_root)
     author = PullRequestAuthor(provider, box, repo)
-    return MentionHandler(agent, repo.blob_url, store), PullRequestAction(author, store)
+    tracker = FaultTracker(repo) if track_issues() else None
+    return MentionHandler(agent, repo.blob_url, store, tracker), PullRequestAction(author, store)
+
+
+def track_issues() -> bool:
+    return os.getenv("AGENT_TRACK_ISSUES", "true").strip().lower() not in ("0", "false", "no")
 
 
 def run(_: argparse.Namespace) -> int:

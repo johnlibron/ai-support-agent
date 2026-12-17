@@ -34,6 +34,7 @@ uv run support-agent run
 - Investigates with an LLM in a tool-calling loop and replaces its "Looking into it" message with a report: confidence, summary, root cause, evidence linked to the exact lines, a suggested fix and a workaround. Try it with `uv run support-agent ask "..."`.
 - Checks every report in code before posting it: each claim cites an evidence ID from a tool result in that run, and every run has a budget of tool calls, time and tokens.
 - Opens a **draft** pull request with the fix or the workaround when someone clicks the button under the report: one commit on a new `support-agent/` branch, for a person to review. It never merges. A fix must come with a test and may not weaken existing tests; a workaround script is a dry run unless run with `--apply`.
+- Files each confident diagnosis as one GitHub issue per fault: a repeat becomes a comment, and a repeat after the issue is closed reopens it.
 - Masks secrets in everything the model reads and everything it posts.
 
 ## How it fits together

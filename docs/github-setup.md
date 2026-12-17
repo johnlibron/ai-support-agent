@@ -20,7 +20,7 @@ GITHUB_REPO=your-name/your-app
 |---|---|---|
 | Metadata | Read | Always required |
 | Contents | Read | Reading files, commits and the shallow clone |
-| Issues | Read | Searching earlier reports |
+| Issues | Read and write | Searching earlier reports, and one issue per fault (read is enough with `AGENT_TRACK_ISSUES=false`) |
 | Pull requests | Read | Searching earlier fixes |
 
 4. Copy the token into `GITHUB_TOKEN` in `.env`.
@@ -75,3 +75,16 @@ Secrets are masked before the model sees a tool result, and again before anythin
 - the value of every environment variable whose name contains `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, `PRIVATE_KEY`, `DATABASE_URL` or `DSN`.
 
 Source code is otherwise left as it is, so the model can still copy it exactly for a find-and-replace. Data from logs, databases and tickets also loses `password=…`-style values, email addresses and phone numbers. An edit that contains a secret, or `[REDACTED]`, is refused.
+
+## One issue per fault
+
+When a report has medium or high confidence, the agent files it as a GitHub issue labelled `support-agent`, so the same bug reported ten times is one issue with ten comments, not ten issues.
+
+- **Fingerprint:** the first 16 hex characters of a SHA-256 over the repository, the fault's file and its function, class or route (lower-cased). When the model names no fault location, the first evidence file and the first eight words of the root cause stand in. The fingerprint is stored in the issue body as a hidden marker.
+- **New fault:** a new issue with the diagnosis and evidence links.
+- **Repeat, issue open:** a "Seen again" comment and the `recurring` label.
+- **Repeat, issue closed:** the issue is reopened with the `recurred` label, because the fix did not hold.
+- Draft PRs link the issue: a fix says `Fixes #N` (merging it closes the issue), a workaround says `Refs #N`.
+- The Slack reply says which issue it is. If GitHub refuses (for example the token has only read access), the report is still posted.
+
+Turn it off with `AGENT_TRACK_ISSUES=false`.

@@ -204,3 +204,19 @@ class GitHubRepo:
             json={"title": title, "head": branch, "base": base, "body": body, "draft": True},
         )
         return {"number": pr["number"], "url": pr["html_url"], "branch": branch}
+
+    def list_issues(self, labels: str, state: str = "all", page: int = 1) -> list[dict[str, Any]]:
+        params = {"labels": labels, "state": state, "per_page": 100, "page": page}
+        return self.get(f"{self.base}/issues", params)
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, Any]:
+        return self.request("POST", f"{self.base}/issues", json={"title": title, "body": body, "labels": labels})
+
+    def comment_issue(self, number: int, body: str) -> dict[str, Any]:
+        return self.request("POST", f"{self.base}/issues/{number}/comments", json={"body": body})
+
+    def add_labels(self, number: int, labels: list[str]) -> None:
+        self.request("POST", f"{self.base}/issues/{number}/labels", json={"labels": labels})
+
+    def reopen_issue(self, number: int) -> None:
+        self.request("PATCH", f"{self.base}/issues/{number}", json={"state": "open"})

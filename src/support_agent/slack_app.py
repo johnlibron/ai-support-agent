@@ -33,10 +33,11 @@ EMPTY_REPLY = (
 
 
 class MentionHandler:
-    def __init__(self, investigator=None, link=None, store=None):
+    def __init__(self, investigator=None, link=None, store=None, tracker=None):
         self.investigator = investigator
         self.link = link or (lambda path, line=None: path)
         self.store = store
+        self.tracker = tracker
 
     def __call__(self, event: dict[str, Any], client, logger=log) -> None:
         question = clean_question(event.get("text", ""))
@@ -62,6 +63,11 @@ class MentionHandler:
                 text=":warning: Something went wrong while investigating. The details are in the agent's log.",
             )
             return
+        if self.tracker and report.confidence != "low":
+            try:
+                self.tracker.track(report)
+            except Exception:
+                logger.exception("Could not file or update the GitHub issue")
         report_id = self.store.save(report, channel, thread_ts) if self.store else None
         client.chat_update(
             channel=channel,
