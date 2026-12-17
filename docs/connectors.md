@@ -81,3 +81,27 @@ Before each search the agent asks Loki's index how many bytes the stream selecto
 | `GCP_PROJECT` | yes | The project whose logs to search |
 
 It uses Application Default Credentials: run `gcloud auth application-default login` on your machine, or run the agent as a service account. That identity needs only **Logs Viewer** (`roles/logging.viewer`) on the project.
+
+## Helpdesk tickets
+
+Tools: `helpdesk_get_ticket` (the ticket and its latest 20 comments) and `helpdesk_search` (other customers with the same problem). Mention a ticket in Slack, `@support-agent ticket 4211: checkout fails`, and the model reads it first.
+
+| Setting | Required | |
+|---|---|---|
+| `HELPDESK` | yes | `zendesk` or `freshdesk` |
+| `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` | for Zendesk | Admin Center → Apps and integrations → Zendesk API → add an API token. Use an agent account with the lightest role that can read tickets. |
+| `FRESHDESK_DOMAIN`, `FRESHDESK_API_KEY` | for Freshdesk | `acme` for `acme.freshdesk.com`; the key is under Profile settings → View API key |
+
+Another helpdesk is one class with `ticket()` and `search()` in [`connectors/helpdesk.py`](../src/support_agent/connectors/helpdesk.py).
+
+## Jira
+
+Tools: `jira_get_issue` (description and latest 15 comments, flattened from Atlassian's document format) and `jira_search` (JQL).
+
+| Setting | Required | |
+|---|---|---|
+| `JIRA_BASE_URL` | yes | `https://your-site.atlassian.net` |
+| `JIRA_EMAIL` | yes | The account the token belongs to |
+| `JIRA_API_TOKEN` | yes | [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). A scoped token with `read:jira-work` is enough. |
+
+Both connectors only read. The agent never comments on or changes a ticket.
