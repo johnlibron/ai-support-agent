@@ -1,7 +1,7 @@
 [project]
 name = "ai-support-agent"
 version = "0.1.0"
-description = "A Slack support agent that investigates one order reference at a time, free to run on your own machine."
+description = "A Slack support agent that investigates production problems in a GitHub repo and opens draft fix PRs, free to run on your own machine."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -17,6 +17,10 @@ support-agent = "support_agent.cli:main"
 [project.optional-dependencies]
 anthropic = [
     "anthropic>=2.20.0",
+]
+database = [
+    "psycopg[binary]>=3.2",
+    "sqlglot>=25",
 ]
 
 [dependency-groups]

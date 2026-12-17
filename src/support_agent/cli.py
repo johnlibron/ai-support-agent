@@ -9,12 +9,26 @@ from .config import ConfigError, GitHubSettings, SlackSettings, load_env
 
 
 def repo_and_toolbox():
+    from . import connectors
     from .github import GitHubRepo
     from .tools import Toolbox
 
     gh = GitHubSettings.from_env()
     repo = GitHubRepo(gh.repo, gh.token)
-    return repo, Toolbox(repo)
+    extra, _ = connectors.load()
+    return repo, Toolbox(repo, extra)
+
+
+def connectors_status(_: argparse.Namespace) -> int:
+    from . import connectors
+
+    for status in connectors.load()[1]:
+        state = "on " if status.enabled else "off"
+        why = (
+            f"  (set {', '.join(status.missing)})" if status.missing else f"  ({status.error})" if status.error else ""
+        )
+        print(f"{state}  {status.name:12} {status.summary}{why}")
+    return 0
 
 
 def toolbox():
@@ -138,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     ask_cmd = commands.add_parser("ask", help="Investigate a problem from the terminal, without Slack")
     ask_cmd.add_argument("question", nargs="+")
     ask_cmd.set_defaults(func=ask)
+    commands.add_parser(
+        "connectors", help="Show which production connectors are on and what each one still needs"
+    ).set_defaults(func=connectors_status)
     revise_cmd = commands.add_parser("revise", help="Answer review comments on the agent's own draft PRs")
     revise_cmd.add_argument("--once", action="store_true", help="Check once and exit instead of polling")
     revise_cmd.set_defaults(func=revise)

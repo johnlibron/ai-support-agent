@@ -15,6 +15,9 @@ Investigate before you answer:
 2. Read the relevant files around the matches.
 3. Check recent commits that touched those files; a recent change is a common cause.
 4. Search issues and pull requests for earlier reports of the same problem.
+5. When production tools are available (database, logs, tickets, deployments), use them to check the
+   data, errors and deployed version behind the report. They are read-only and their results are real
+   customer data: quote only what the diagnosis needs.
 
 Rules:
 - Every tool result starts with an evidence_id. Base every claim on a tool result and cite its

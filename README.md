@@ -25,6 +25,7 @@ uv run support-agent run
 | [`docs/github-setup.md`](docs/github-setup.md) | Choosing the repository, a least-privilege token, and trying the tools from the terminal |
 | [`docs/llm-setup.md`](docs/llm-setup.md) | Picking a model: free local Ollama by default, free hosted tiers, or Claude |
 | [`docs/review-loop.md`](docs/review-loop.md) | How the agent answers review comments on its own draft PRs |
+| [`docs/connectors.md`](docs/connectors.md) | Optional read-only access to production systems, off until you add credentials |
 
 ## What it does so far
 
@@ -37,6 +38,7 @@ uv run support-agent run
 - Opens a **draft** pull request with the fix or the workaround when someone clicks the button under the report: one commit on a new `support-agent/` branch, for a person to review. It never merges. A fix must come with a test and may not weaken existing tests; a workaround script is a dry run unless run with `--apply`.
 - Files each confident diagnosis as one GitHub issue per fault: a repeat becomes a comment, and a repeat after the issue is closed reopens it.
 - Answers review comments on its own draft PRs: a reply to every ask, at most one commit per round, never a force-push, and a hand-over to a person after 6 rounds.
+- Reads production systems through optional connectors, each off until you add its settings. `uv run support-agent connectors` shows which are on. So far: read-only SQL on Postgres.
 - Masks secrets in everything the model reads and everything it posts.
 
 ## How it fits together
