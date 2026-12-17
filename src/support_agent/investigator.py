@@ -1,6 +1,7 @@
 import logging
 
 from .llm import Provider, ToolExecutor
+from .redaction import redact
 from .report import Report, parse_report
 from .session import SUBMIT, Budget, Session
 
@@ -37,6 +38,16 @@ If you cannot call tools, answer instead with only a JSON object in a ```json bl
 }}"""
 
 
+def scrub(report: Report) -> None:
+    report.summary = redact(report.summary)
+    report.root_cause = redact(report.root_cause)
+    for e in report.evidence:
+        e.note = redact(e.note)
+    for plan in (report.fix, report.workaround):
+        if plan:
+            plan.summary = redact(plan.summary)
+
+
 class Investigator:
     def __init__(
         self,
@@ -62,7 +73,8 @@ class Investigator:
             self.max_steps,
         )
         report = session.report or session.check_unsubmitted(parse_report(question, run.text, run.steps))
-        report.steps = run.steps
+        report.steps = [redact(step) for step in run.steps]
+        scrub(report)
         if (run.stopped_early or session.exhausted) and report.confidence == "high":
             report.confidence = "medium"
         log.info("Done: %s confidence, %d tool calls, %d tokens", report.confidence, session.calls, session.tokens)
