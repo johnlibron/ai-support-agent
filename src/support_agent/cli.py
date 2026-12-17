@@ -1,7 +1,9 @@
 import argparse
 import json
 import logging
+import os
 import sys
+from pathlib import Path
 
 from .config import ConfigError, GitHubSettings, SlackSettings, load_env
 
@@ -28,14 +30,28 @@ def investigator():
     return repo, box, provider, Investigator(provider, box, str(repo.repo))
 
 
+def cache_dir() -> Path:
+    return Path(os.getenv("AGENT_CACHE_DIR", Path.home() / ".cache" / "ai-support-agent"))
+
+
+def slack_handlers(repo, box, provider, agent, store_root: Path):
+    from .pull_requests import PullRequestAuthor
+    from .slack_app import MentionHandler, PullRequestAction
+    from .store import ReportStore
+
+    store = ReportStore(store_root)
+    author = PullRequestAuthor(provider, box, repo)
+    return MentionHandler(agent, repo.blob_url, store), PullRequestAction(author, store)
+
+
 def run(_: argparse.Namespace) -> int:
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-    from .slack_app import MentionHandler, build_app
+    from .slack_app import build_app
 
     slack = SlackSettings.from_env()
-    repo, agent = investigator()
-    app = build_app(slack.bot_token, MentionHandler(agent, repo.blob_url))
+    handler, pr_action = slack_handlers(*investigator(), cache_dir() / "reports")
+    app = build_app(slack.bot_token, handler, pr_action)
     SocketModeHandler(app, slack.app_token).start()
     return 0
 
