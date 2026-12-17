@@ -35,8 +35,20 @@ This prints the report as JSON, including `steps`, the tool calls the model made
 ## How the loop works
 
 1. The system prompt tells the model the default branch is production and how to investigate: search the code, read around the matches, check recent commits, look for earlier issues.
-2. The model calls tools. Each result goes back to it, cut to 8,000 characters so a big file cannot fill the context.
-3. After at most 12 rounds it must answer. If it hit the limit, a "high" confidence is lowered to "medium".
-4. The answer is a JSON report: summary, root cause, confidence, evidence with file and line, a fix and a workaround. If the model does not return JSON, the reply becomes a low-confidence report rather than an error.
+2. The model calls tools. Each result comes back with an **evidence ID** (`ev-` and 10 hex characters, a hash of the tool, its arguments and its result), cut to 8,000 characters so a big file cannot fill the context.
+3. The model finishes by calling `submit_report`. Code, not the model, checks the report before it is accepted:
+   - every evidence item cites an ID from this session, and that result mentions the cited path;
+   - a high or medium confidence report cites at least one piece of evidence;
+   - a fix names at least one file the model actually read with `read_file`.
+   A rejected report goes back to the model with the list of problems. After three rejections the run ends.
+4. Every run has a budget. When it is used up, the model must answer without tools, and a "high" confidence becomes "medium":
+
+   | Setting | Default | Limits |
+   |---|---|---|
+   | `AGENT_MAX_TOOL_CALLS` | 30 | tool calls per investigation |
+   | `AGENT_MAX_SECONDS` | 300 | wall-clock seconds |
+   | `AGENT_MAX_TOKENS` | 400000 | tokens, as reported by the provider |
+
+5. A model that cannot call tools well can still answer with a JSON report in its text. Evidence whose path never appeared in a tool result is dropped, and with nothing left the confidence becomes "low".
 
 With `anthropic`, requests also use server-side refusal fallbacks (`fallbacks: "default"`): if the model declines a request, the API retries it on a fallback model.

@@ -2,6 +2,7 @@ import logging
 
 from .llm import Provider, ToolExecutor
 from .report import Report, parse_report
+from .session import SUBMIT, Budget, Session
 
 log = logging.getLogger(__name__)
 
@@ -15,39 +16,54 @@ Investigate before you answer:
 4. Search issues and pull requests for earlier reports of the same problem.
 
 Rules:
-- Base every claim on something a tool returned. Cite files with paths and line numbers.
+- Every tool result starts with an evidence_id. Base every claim on a tool result and cite its
+  evidence_id with the path it shows. Claims you cannot cite do not go in the report.
 - If the evidence is thin, say so and set confidence to low. Do not guess a cause.
-- A fix is a code change that removes the cause. A workaround gets users unblocked without
-  the fix (a config or feature-flag change, a data correction script, a guard). Either may be null.
+- A fix is a code change that removes the cause; read the files it changes first. A workaround gets
+  users unblocked without the fix (a config or feature-flag change, a data correction script, a guard).
+  Leave either out when there is none.
 - Never include secrets, tokens or personal data in the report.
+- You have a limited budget of tool calls and time. Stop investigating once the cause is clear.
 
-When you are done, answer with only a JSON object in a ```json block:
+Finish by calling {submit}. If it is rejected, fix the problems it lists and call it again.
+If you cannot call tools, answer instead with only a JSON object in a ```json block:
 {{
   "summary": "two or three sentences for the person who reported it",
   "root_cause": "what is wrong and why, citing the code",
   "confidence": "high | medium | low",
-  "evidence": [{{"path": "app/x.py", "line": 42, "note": "what this line shows"}}],
-  "fix": {{"summary": "the code change", "files": ["app/x.py"]}} or null,
-  "workaround": {{"summary": "how to unblock users now", "files": []}} or null
+  "evidence": [{{"id": "ev-...", "path": "app/x.py", "line": 42, "note": "what this line shows"}}],
+  "fix": {{"summary": "the code change", "files": ["app/x.py"]}},
+  "workaround": {{"summary": "how to unblock users now", "files": []}}
 }}"""
 
 
 class Investigator:
-    def __init__(self, provider: Provider, tools: ToolExecutor, repo: str, max_steps: int = 12):
+    def __init__(
+        self,
+        provider: Provider,
+        tools: ToolExecutor,
+        repo: str,
+        max_steps: int = 20,
+        budget: Budget | None = None,
+    ):
         self.provider = provider
         self.tools = tools
         self.repo = repo
         self.max_steps = max_steps
+        self.budget = budget or Budget()
 
     def investigate(self, question: str) -> Report:
         log.info("Investigating with %s: %s", self.provider.name, question)
+        session = Session(self.tools, question, self.budget)
         run = self.provider.run(
-            SYSTEM_PROMPT.format(repo=self.repo),
+            SYSTEM_PROMPT.format(repo=self.repo, submit=SUBMIT),
             f"Reported problem:\n{question}",
-            self.tools,
+            session,
             self.max_steps,
         )
-        report = parse_report(question, run.text, run.steps)
-        if run.stopped_early and report.confidence == "high":
+        report = session.report or session.check_unsubmitted(parse_report(question, run.text, run.steps))
+        report.steps = run.steps
+        if (run.stopped_early or session.exhausted) and report.confidence == "high":
             report.confidence = "medium"
+        log.info("Done: %s confidence, %d tool calls, %d tokens", report.confidence, session.calls, session.tokens)
         return report

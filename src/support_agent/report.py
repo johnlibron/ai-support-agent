@@ -12,6 +12,7 @@ class Evidence:
     path: str
     line: int | None = None
     note: str = ""
+    id: str = ""
 
 
 @dataclass
@@ -74,7 +75,12 @@ def parse_report(question: str, text: str, steps: list[str]) -> Report:
         if isinstance(item, dict) and item.get("path"):
             line = item.get("line")
             evidence.append(
-                Evidence(str(item["path"]), int(line) if str(line).isdigit() else None, str(item.get("note", "")))
+                Evidence(
+                    str(item["path"]),
+                    int(line) if str(line).isdigit() else None,
+                    str(item.get("note", "")),
+                    str(item.get("id", "")),
+                )
             )
     return Report(
         question=question,

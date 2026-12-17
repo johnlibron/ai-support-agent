@@ -29,6 +29,11 @@ def clip(result: str, limit: int = MAX_TOOL_RESULT_CHARS) -> str:
     return result[:limit] + f"\n... [cut: {len(result) - limit} more characters; ask for a narrower range]"
 
 
+def charge(tools: ToolExecutor, tokens: int | None) -> None:
+    if tokens and hasattr(tools, "charge"):
+        tools.charge(int(tokens))
+
+
 def describe_call(name: str, arguments: dict[str, Any]) -> str:
     args = ", ".join(f"{k}={v!r}" for k, v in arguments.items())
     return f"{name}({args})"

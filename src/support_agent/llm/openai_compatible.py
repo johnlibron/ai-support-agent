@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from .base import AgentRun, ToolExecutor, clip, describe_call
+from .base import AgentRun, ToolExecutor, charge, clip, describe_call
 
 
 class OpenAICompatibleProvider:
@@ -19,6 +19,7 @@ class OpenAICompatibleProvider:
         steps: list[str] = []
         for _ in range(max_steps):
             response = self.client.chat.completions.create(model=self.model, messages=messages, tools=tools.specs())
+            charge(tools, getattr(getattr(response, "usage", None), "total_tokens", 0))
             message = response.choices[0].message
             calls = message.tool_calls or []
             if not calls:
@@ -45,6 +46,12 @@ class OpenAICompatibleProvider:
                 steps.append(describe_call(call.function.name, arguments))
                 result = tools.call(call.function.name, call.function.arguments)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": clip(result)})
-        messages.append({"role": "user", "content": "You are out of tool calls. Write the final report now."})
+            if getattr(tools, "finished", False):
+                return AgentRun(message.content or "", steps)
+            if getattr(tools, "exhausted", False):
+                break
+        messages.append(
+            {"role": "user", "content": "You are out of budget for tools. Answer now with the report as JSON."}
+        )
         response = self.client.chat.completions.create(model=self.model, messages=messages)
         return AgentRun(response.choices[0].message.content or "", steps, stopped_early=True)
