@@ -6,21 +6,35 @@ import sys
 from .config import ConfigError, GitHubSettings, SlackSettings, load_env
 
 
-def toolbox():
+def repo_and_toolbox():
     from .github import GitHubRepo
     from .tools import Toolbox
 
     gh = GitHubSettings.from_env()
-    return Toolbox(GitHubRepo(gh.repo, gh.token))
+    repo = GitHubRepo(gh.repo, gh.token)
+    return repo, Toolbox(repo)
+
+
+def toolbox():
+    return repo_and_toolbox()[1]
+
+
+def investigator():
+    from .investigator import Investigator
+    from .llm import provider_from_env
+
+    repo, box = repo_and_toolbox()
+    return repo, Investigator(provider_from_env(), box, str(repo.repo))
 
 
 def run(_: argparse.Namespace) -> int:
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-    from .slack_app import build_app
+    from .slack_app import MentionHandler, build_app
 
     slack = SlackSettings.from_env()
-    app = build_app(slack.bot_token)
+    repo, agent = investigator()
+    app = build_app(slack.bot_token, MentionHandler(agent, repo.blob_url))
     SocketModeHandler(app, slack.app_token).start()
     return 0
 
@@ -39,6 +53,13 @@ def tool(args: argparse.Namespace) -> int:
     return 0
 
 
+def ask(args: argparse.Namespace) -> int:
+    _, agent = investigator()
+    report = agent.investigate(" ".join(args.question))
+    print(json.dumps(report.to_dict(), indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     level = load_env()
     logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -49,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     tool_cmd.add_argument("name", nargs="?", help="Tool name; leave out to list the tools")
     tool_cmd.add_argument("args", nargs="*", help="key=value arguments")
     tool_cmd.set_defaults(func=tool)
+    ask_cmd = commands.add_parser("ask", help="Investigate a problem from the terminal, without Slack")
+    ask_cmd.add_argument("question", nargs="+")
+    ask_cmd.set_defaults(func=ask)
     args = parser.parse_args(argv)
     try:
         return args.func(args)
